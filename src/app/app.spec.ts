@@ -13,6 +13,7 @@ describe('App', () => {
     anneeActive: signal(2026),
     maisonsPassages: signal([]),
     batimentsAssocies: signal({ batiments: [], maisonsAssociees: new Set<string>() }),
+    modificationsBatiments: signal(false),
     stats: signal({
       totalRecolte: 0,
       maisonsVisitees: 0,

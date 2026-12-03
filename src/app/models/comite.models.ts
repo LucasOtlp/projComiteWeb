@@ -35,6 +35,7 @@ export type PositionGeoJson = readonly [longitude: number, latitude: number];
 
 export interface BatimentGeoJson {
   id: string;
+  maisonId: string | null;
   anneaux: PositionGeoJson[][];
 }
 

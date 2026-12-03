@@ -1,6 +1,6 @@
 import { Injectable } from '@angular/core';
 import type { BatimentGeoJson, Maison } from '../models/comite.models';
-import { parseBatimentsGeoJson } from '../utils/batiment-matcher';
+import { parseBatimentsGeoJson } from '../utils/batiment-data';
 import { compareMaisons, normalizeAddressKey } from '../utils/maison-presentation';
 
 const CODE_INSEE_SUSMIOU = '64530';
@@ -25,6 +25,7 @@ export interface VillageBounds {
 export interface VillageDataset {
   maisons: Maison[];
   batiments: BatimentGeoJson[];
+  batimentsGeoJsonSource: unknown;
   bounds: VillageBounds;
 }
 
@@ -65,10 +66,13 @@ export class VillageDataService {
     }
 
     const maisons = this.parseMaisons(rawAdresses as AdresseSource[]);
-    const batiments = parseBatimentsGeoJson(rawBatiments);
+    const batiments = parseBatimentsGeoJson(
+      rawBatiments,
+      new Set(maisons.map((maison) => maison.id)),
+    );
     const bounds = this.computeBounds(maisons, batiments);
 
-    return { maisons, batiments, bounds };
+    return { maisons, batiments, batimentsGeoJsonSource: rawBatiments, bounds };
   }
 
   private parseMaisons(sources: AdresseSource[]): Maison[] {

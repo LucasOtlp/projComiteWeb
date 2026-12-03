@@ -1,0 +1,209 @@
+<div class="relative h-full w-full overflow-hidden">
+  <div #mapContainer class="h-full w-full"></div>
+
+  <!-- Pile de contrôles unique en haut à droite (Zoom, GPS, Recentrer) -->
+  <div class="pointer-events-none absolute top-3 right-3 z-[500] flex flex-col gap-2">
+    <div
+      class="pointer-events-auto flex flex-col overflow-hidden rounded-2xl border border-white/75 bg-white/95 shadow-md backdrop-blur"
+    >
+      <button
+        type="button"
+        class="flex h-10 w-10 items-center justify-center border-b border-[#E3EAE5] text-lg font-bold text-[#1F3028] transition hover:bg-[#F5F7F4] active:bg-[#E7F0EB]"
+        title="Zoomer"
+        aria-label="Zoomer sur la carte"
+        (click)="zoomIn()"
+      >
+        +
+      </button>
+      <button
+        type="button"
+        class="flex h-10 w-10 items-center justify-center text-lg font-bold text-[#1F3028] transition hover:bg-[#F5F7F4] active:bg-[#E7F0EB]"
+        title="Dézoomer"
+        aria-label="Dézoomer sur la carte"
+        (click)="zoomOut()"
+      >
+        −
+      </button>
+    </div>
+
+    <button
+      type="button"
+      class="pointer-events-auto flex h-10 w-10 items-center justify-center rounded-2xl border border-white/75 bg-white/95 text-[#1F3028] shadow-md backdrop-blur transition hover:bg-white active:scale-95"
+      title="Ma position GPS"
+      aria-label="Me localiser sur la carte"
+      [disabled]="localisationEnCours()"
+      (click)="localiserUtilisateur()"
+    >
+      @if (localisationEnCours()) {
+        <span class="h-4 w-4 animate-spin rounded-full border-2 border-[#28704F] border-t-transparent"></span>
+      } @else {
+        <svg class="h-5 w-5 text-[#28704F]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M12 3v3m0 12v3m9-9h-3M6 12H3m15.364 0a6.364 6.364 0 1 1-12.728 0 6.364 6.364 0 0 1 12.728 0Z" />
+          <circle cx="12" cy="12" r="2" fill="currentColor" />
+        </svg>
+      }
+    </button>
+
+    <button
+      type="button"
+      class="pointer-events-auto flex h-10 w-10 items-center justify-center rounded-2xl border border-white/75 bg-white/95 text-[#1F3028] shadow-md backdrop-blur transition hover:bg-white active:scale-95"
+      title="Recentrer sur Susmiou"
+      aria-label="Recentrer sur le village"
+      (click)="recentrerVillage()"
+    >
+      <svg class="h-5 w-5 text-[#1F3028]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1v-9.5Z" />
+      </svg>
+    </button>
+  </div>
+
+  @if (!modeEditionLiaisons() && editionLiaisonsDisponible) {
+    <div class="pointer-events-none absolute top-28 left-3 z-[600]">
+      <div class="pointer-events-auto flex flex-col gap-2">
+        <button
+          type="button"
+          class="rounded-xl border border-white/75 bg-white/95 px-3 py-2 text-xs font-bold text-[#28704F] shadow-md backdrop-blur transition hover:bg-white"
+          (click)="demarrerEditionLiaisons()"
+        >
+          Relier les maisons
+        </button>
+        @if (store.modificationsBatiments()) {
+          <div class="max-w-[min(21rem,calc(100vw-5.5rem))] rounded-xl bg-white/96 p-2 text-xs shadow-md backdrop-blur">
+            <p class="mb-2 font-semibold text-[#A65B15]">
+              Des changements temporaires restent à télécharger.
+            </p>
+            <button
+              type="button"
+              class="w-full rounded-lg bg-[#28704F] px-2.5 py-1.5 font-bold text-white"
+              (click)="telechargerGeoJson()"
+            >
+              Télécharger le GeoJSON
+            </button>
+            @if (messageEdition()) {
+              <p class="mt-1 text-[#526258]" aria-live="polite">{{ messageEdition() }}</p>
+            }
+          </div>
+        }
+      </div>
+    </div>
+  }
+
+  @if (modeEditionLiaisons() && editionLiaisonsDisponible) {
+    <section
+      class="pointer-events-auto absolute top-28 left-3 z-[600] flex max-h-[55%] w-[min(21rem,calc(100%-5.5rem))] flex-col gap-2 overflow-y-auto rounded-2xl border border-white/75 bg-white/96 p-3 text-xs text-[#1F3028] shadow-lg backdrop-blur"
+      aria-label="Édition des liaisons maisons-bâtiments"
+    >
+      <div class="flex items-center justify-between gap-2">
+        <h2 class="font-extrabold">Liaison manuelle</h2>
+        <button
+          type="button"
+          class="rounded-lg px-2 py-1 font-bold text-[#6E7D73] hover:bg-[#F5F7F4]"
+          aria-label="Terminer l’édition des liaisons"
+          (click)="terminerEditionLiaisons()"
+        >
+          Terminer
+        </button>
+      </div>
+
+      <p class="text-[#526258]">
+        Cliquez sur une maison et sur son polygone. Les icônes restent visibles pendant l’édition.
+      </p>
+
+      @if (maisonChoisieLabel()) {
+        <p class="rounded-lg bg-[#EAF2ED] px-2 py-1.5">
+          Maison : <strong>{{ maisonChoisieLabel() }}</strong>
+        </p>
+        @if (!batimentChoisiInfo()) {
+          <button
+            type="button"
+            class="self-start rounded-lg border border-[#DCE4DF] px-2.5 py-1.5 font-bold text-[#526258] hover:bg-[#F5F7F4]"
+            (click)="annulerSelectionEdition()"
+          >
+            Annuler sélection
+          </button>
+        }
+      }
+
+      @if (batimentChoisiInfo(); as selection) {
+        <p class="rounded-lg bg-[#EEF3FB] px-2 py-1.5">
+          Polygone : <strong>{{ selection.batiment.id }}</strong>
+          @if (selection.maison) {
+            <span> · actuellement relié à {{ selection.maison.numero }} {{ selection.maison.rue }}</span>
+          } @else {
+            <span> · sans liaison</span>
+          }
+        </p>
+        <div class="flex flex-wrap gap-2">
+          @if (selection.maison) {
+            <button
+              type="button"
+              class="rounded-lg border border-[#DCE4DF] px-2.5 py-1.5 font-bold text-[#526258] hover:bg-[#F5F7F4]"
+              (click)="delierBatimentChoisi()"
+            >
+              Délier
+            </button>
+          }
+          <button
+            type="button"
+            class="rounded-lg bg-[#A3312D] px-2.5 py-1.5 font-bold text-white hover:bg-[#8F2925]"
+            (click)="supprimerBatimentChoisi()"
+          >
+            Supprimer le polygone
+          </button>
+          <button
+            type="button"
+            class="rounded-lg border border-[#DCE4DF] px-2.5 py-1.5 font-bold text-[#526258] hover:bg-[#F5F7F4]"
+            (click)="annulerSelectionEdition()"
+          >
+            Annuler sélection
+          </button>
+        </div>
+      }
+
+      @if (messageEdition()) {
+        <p class="text-[#526258]" aria-live="polite">{{ messageEdition() }}</p>
+      }
+
+      @if (store.modificationsBatiments()) {
+        <p class="font-semibold text-[#A65B15]">
+          Modifications non téléchargées : elles seront perdues en rechargeant la page.
+        </p>
+      }
+
+      <button
+        type="button"
+        class="rounded-xl bg-[#28704F] px-3 py-2 font-bold text-white transition hover:bg-[#205C40]"
+        (click)="telechargerGeoJson()"
+      >
+        Télécharger le GeoJSON modifié
+      </button>
+      <p class="text-[11px] text-[#6E7D73]">
+        Remplacez ensuite <code>public/data/batiments-64.json</code> par le fichier téléchargé.
+      </p>
+    </section>
+  }
+
+  <!-- Indicateur zoom / légende en bas, au-dessus de l'attribution -->
+  <div class="pointer-events-none absolute inset-x-3 bottom-6 z-[500] flex flex-col items-center gap-1.5">
+    @if (!maisonsVisibles() && !modeEditionLiaisons()) {
+      <div class="max-w-full rounded-full bg-[#1F3028]/88 px-3 py-1 text-center text-[11px] font-semibold text-white shadow">
+        Zoomez pour afficher toutes les maisons
+      </div>
+    }
+
+    @if (store.maisonsPassages().length > 0) {
+      <div class="max-w-full truncate rounded-full bg-white/92 px-3 py-1 text-center text-[11px] font-semibold text-[#1F3028] shadow backdrop-blur">
+        <span class="sm:hidden">{{ nombreAssociees() }}/{{ store.maisonsPassages().length }} maisons reliées</span>
+        <span class="hidden sm:inline">
+          {{ nombreAssociees() }}/{{ store.maisonsPassages().length }} maisons reliées · zones colorées cliquables
+        </span>
+      </div>
+    }
+
+    @if (erreurGps()) {
+      <div class="max-w-full rounded-full bg-[#B54745]/95 px-3 py-1 text-center text-[11px] font-semibold text-white shadow">
+        {{ erreurGps() }}
+      </div>
+    }
+  </div>
+</div>

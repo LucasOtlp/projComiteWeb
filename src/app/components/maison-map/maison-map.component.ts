@@ -7,13 +7,14 @@ import {
   computed,
   effect,
   inject,
+  isDevMode,
   input,
   output,
   signal,
   viewChild,
 } from '@angular/core';
 import * as L from 'leaflet';
-import type { MaisonPassage, StatutMaison } from '../../models/comite.models';
+import type { BatimentAssocie, MaisonPassage, StatutMaison } from '../../models/comite.models';
 import { TourneeStoreService } from '../../services/tournee-store.service';
 import { couleurStatut, formatMontant, labelStatut } from '../../utils/maison-presentation';
 
@@ -32,94 +33,11 @@ const TRANSPARENT_TILE =
 @Component({
   selector: 'app-maison-map',
   imports: [CommonModule],
-  template: `
-    <div class="relative h-full w-full overflow-hidden">
-      <div #mapContainer class="h-full w-full"></div>
-
-      <!-- Pile de contrôles unique en haut à droite (Zoom, GPS, Recentrer) -->
-      <div class="pointer-events-none absolute top-3 right-3 z-[500] flex flex-col gap-2">
-        <div
-          class="pointer-events-auto flex flex-col overflow-hidden rounded-2xl border border-white/75 bg-white/95 shadow-md backdrop-blur"
-        >
-          <button
-            type="button"
-            class="flex h-10 w-10 items-center justify-center border-b border-[#E3EAE5] text-lg font-bold text-[#1F3028] transition hover:bg-[#F5F7F4] active:bg-[#E7F0EB]"
-            title="Zoomer"
-            aria-label="Zoomer sur la carte"
-            (click)="zoomIn()"
-          >
-            +
-          </button>
-          <button
-            type="button"
-            class="flex h-10 w-10 items-center justify-center text-lg font-bold text-[#1F3028] transition hover:bg-[#F5F7F4] active:bg-[#E7F0EB]"
-            title="Dézoomer"
-            aria-label="Dézoomer sur la carte"
-            (click)="zoomOut()"
-          >
-            −
-          </button>
-        </div>
-
-        <button
-          type="button"
-          class="pointer-events-auto flex h-10 w-10 items-center justify-center rounded-2xl border border-white/75 bg-white/95 text-[#1F3028] shadow-md backdrop-blur transition hover:bg-white active:scale-95"
-          title="Ma position GPS"
-          aria-label="Me localiser sur la carte"
-          [disabled]="localisationEnCours()"
-          (click)="localiserUtilisateur()"
-        >
-          @if (localisationEnCours()) {
-            <span class="h-4 w-4 animate-spin rounded-full border-2 border-[#28704F] border-t-transparent"></span>
-          } @else {
-            <svg class="h-5 w-5 text-[#28704F]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M12 3v3m0 12v3m9-9h-3M6 12H3m15.364 0a6.364 6.364 0 1 1-12.728 0 6.364 6.364 0 0 1 12.728 0Z" />
-              <circle cx="12" cy="12" r="2" fill="currentColor" />
-            </svg>
-          }
-        </button>
-
-        <button
-          type="button"
-          class="pointer-events-auto flex h-10 w-10 items-center justify-center rounded-2xl border border-white/75 bg-white/95 text-[#1F3028] shadow-md backdrop-blur transition hover:bg-white active:scale-95"
-          title="Recentrer sur Susmiou"
-          aria-label="Recentrer sur le village"
-          (click)="recentrerVillage()"
-        >
-          <svg class="h-5 w-5 text-[#1F3028]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1v-9.5Z" />
-          </svg>
-        </button>
-      </div>
-
-      <!-- Indicateur zoom / légende en bas, au-dessus de l'attribution -->
-      <div class="pointer-events-none absolute inset-x-3 bottom-6 z-[500] flex flex-col items-center gap-1.5">
-        @if (!maisonsVisibles()) {
-          <div class="max-w-full rounded-full bg-[#1F3028]/88 px-3 py-1 text-center text-[11px] font-semibold text-white shadow">
-            Zoomez pour afficher toutes les maisons
-          </div>
-        }
-
-        @if (store.maisonsPassages().length > 0) {
-          <div class="max-w-full truncate rounded-full bg-white/92 px-3 py-1 text-center text-[11px] font-semibold text-[#1F3028] shadow backdrop-blur">
-            <span class="sm:hidden">{{ nombreAssociees() }}/{{ store.maisonsPassages().length }} maisons reliées</span>
-            <span class="hidden sm:inline">
-              {{ nombreAssociees() }}/{{ store.maisonsPassages().length }} maisons reliées · zones colorées cliquables
-            </span>
-          </div>
-        }
-
-        @if (erreurGps()) {
-          <div class="max-w-full rounded-full bg-[#B54745]/95 px-3 py-1 text-center text-[11px] font-semibold text-white shadow">
-            {{ erreurGps() }}
-          </div>
-        }
-      </div>
-    </div>
-  `,
+  templateUrl: './maison-map.component.html',
 })
 export class MaisonMapComponent implements OnDestroy {
   protected readonly store = inject(TourneeStoreService);
+  protected readonly editionLiaisonsDisponible = isDevMode();
 
   readonly visible = input(true);
   readonly focusMaison = input<MaisonPassage | null>(null);
@@ -130,10 +48,27 @@ export class MaisonMapComponent implements OnDestroy {
   protected readonly zoomActuel = signal(16);
   protected readonly localisationEnCours = signal(false);
   protected readonly erreurGps = signal<string | null>(null);
+  protected readonly modeEditionLiaisons = signal(false);
+  protected readonly maisonChoisie = signal<string | null>(null);
+  protected readonly batimentChoisi = signal<string | null>(null);
+  protected readonly messageEdition = signal('');
 
   protected readonly nombreAssociees = computed(
     () => this.store.batimentsAssocies().maisonsAssociees.size,
   );
+  protected readonly maisonChoisieLabel = computed(() => {
+    const id = this.maisonChoisie();
+    const maison = this.store.maisonsPassages().find((item) => item.id === id);
+    return maison ? `${maison.numero} ${maison.rue}` : null;
+  });
+  protected readonly batimentChoisiInfo = computed(() => {
+    const id = this.batimentChoisi();
+    return (
+      this.store
+        .batimentsAssocies()
+        .batiments.find((item) => item.batiment.id === id) ?? null
+    );
+  });
   protected readonly maisonsVisibles = computed(
     () =>
       this.store.maisonsPassages().length <= NOMBRE_MAISONS_AVANT_ZOOM_REQUIS ||
@@ -158,6 +93,9 @@ export class MaisonMapComponent implements OnDestroy {
       const maisons = this.store.maisonsPassages();
       const showMarkers = this.maisonsVisibles();
       const bounds = this.store.bounds();
+      const editMode = this.modeEditionLiaisons();
+      const selectedHouseId = this.maisonChoisie();
+      const selectedBuildingId = this.batimentChoisi();
 
       if (!this.map) {
         return;
@@ -173,8 +111,8 @@ export class MaisonMapComponent implements OnDestroy {
         this.initialBoundsFitted = true;
       }
 
-      this.renderPolygons(batiments);
-      this.renderMarkers(maisons, maisonsAssociees, showMarkers);
+      this.renderPolygons(batiments, editMode, selectedBuildingId);
+      this.renderMarkers(maisons, maisonsAssociees, showMarkers, editMode, selectedHouseId);
     });
 
     effect(() => {
@@ -241,12 +179,20 @@ export class MaisonMapComponent implements OnDestroy {
     }
 
     const { batiments, maisonsAssociees } = this.store.batimentsAssocies();
-    this.renderPolygons(batiments);
-    this.renderMarkers(this.store.maisonsPassages(), maisonsAssociees, this.maisonsVisibles());
+    this.renderPolygons(batiments, this.modeEditionLiaisons(), this.batimentChoisi());
+    this.renderMarkers(
+      this.store.maisonsPassages(),
+      maisonsAssociees,
+      this.maisonsVisibles(),
+      this.modeEditionLiaisons(),
+      this.maisonChoisie(),
+    );
   }
 
   private renderPolygons(
-    batiments: ReturnType<TourneeStoreService['batimentsAssocies']>['batiments'],
+    batiments: BatimentAssocie[],
+    editMode: boolean,
+    selectedBuildingId: string | null,
   ): void {
     if (!this.polygonsLayer) {
       return;
@@ -257,15 +203,16 @@ export class MaisonMapComponent implements OnDestroy {
       const latLngRings = batiment.anneaux.map((ring) =>
         ring.map(([lon, lat]) => [lat, lon] as L.LatLngTuple),
       );
-      const couleur = maison ? couleurStatut(maison.statut) : null;
+      const selected = batiment.id === selectedBuildingId;
+      const couleur = selected ? '#2563EB' : maison ? couleurStatut(maison.statut) : null;
 
       const polygon = L.polygon(latLngRings, {
         color: couleur ?? 'rgba(255, 255, 255, 0.72)',
-        weight: couleur ? 2.2 : 1,
+        weight: selected ? 4 : couleur ? 2.2 : 1,
         opacity: couleur ? 0.95 : 0.7,
         fillColor: couleur ?? '#FFFFFF',
-        fillOpacity: couleur ? 0.36 : 0.08,
-        interactive: maison !== null,
+        fillOpacity: selected ? 0.5 : couleur ? 0.36 : 0.08,
+        interactive: maison !== null || editMode,
       });
 
       if (maison) {
@@ -273,11 +220,11 @@ export class MaisonMapComponent implements OnDestroy {
           `<strong>${maison.numero} ${maison.rue}</strong><br>${labelStatut(maison.statut)} · ${formatMontant(maison.montant)}`,
           { direction: 'top', sticky: true },
         );
-        polygon.on('click', () => {
-          this.selectMaison.emit(maison);
-        });
+      } else if (editMode) {
+        polygon.bindTooltip('Bâtiment sans adresse reliée', { direction: 'top', sticky: true });
       }
 
+      polygon.on('click', () => this.onPolygonClick(batiment.id, maison));
       polygon.addTo(this.polygonsLayer);
     }
   }
@@ -300,23 +247,26 @@ export class MaisonMapComponent implements OnDestroy {
     maisons: readonly MaisonPassage[],
     maisonsAssociees: Set<string>,
     showMarkers: boolean,
+    editMode: boolean,
+    selectedHouseId: string | null,
   ): void {
     if (!this.markersLayer) {
       return;
     }
     this.markersLayer.clearLayers();
 
-    if (!showMarkers) {
+    if (!showMarkers && !editMode) {
       return;
     }
 
     for (const maison of maisons) {
-      if (maisonsAssociees.has(maison.id)) {
+      if (maisonsAssociees.has(maison.id) && !editMode) {
         continue;
       }
 
       const marker = L.marker([maison.latitude, maison.longitude], {
         icon: this.getMarkerIcon(maison.statut),
+        zIndexOffset: maison.id === selectedHouseId ? 1000 : 0,
         title: `${maison.numero} ${maison.rue}`,
         alt: `${maison.numero} ${maison.rue}, ${labelStatut(maison.statut)}`,
       });
@@ -326,11 +276,135 @@ export class MaisonMapComponent implements OnDestroy {
         { direction: 'top' },
       );
 
-      marker.on('click', () => {
-        this.selectMaison.emit(maison);
-      });
+      marker.on('click', () => this.onMarkerClick(maison));
 
       marker.addTo(this.markersLayer);
+    }
+  }
+
+  protected demarrerEditionLiaisons(): void {
+    if (!this.editionLiaisonsDisponible) {
+      return;
+    }
+
+    this.modeEditionLiaisons.set(true);
+    this.maisonChoisie.set(null);
+    this.batimentChoisi.set(null);
+    this.messageEdition.set('');
+  }
+
+  protected terminerEditionLiaisons(): void {
+    this.modeEditionLiaisons.set(false);
+    this.maisonChoisie.set(null);
+    this.batimentChoisi.set(null);
+    this.messageEdition.set('');
+  }
+
+  protected annulerSelectionEdition(): void {
+    this.maisonChoisie.set(null);
+    this.batimentChoisi.set(null);
+    this.messageEdition.set('Sélection annulée. Choisissez une maison et un polygone.');
+  }
+
+  protected delierBatimentChoisi(): void {
+    const batimentId = this.batimentChoisi();
+    if (!batimentId) {
+      return;
+    }
+
+    this.store.delierBatiment(batimentId);
+    this.batimentChoisi.set(null);
+    this.messageEdition.set('Maison déliée du polygone.');
+  }
+
+  protected supprimerBatimentChoisi(): void {
+    const batimentId = this.batimentChoisi();
+    if (
+      !batimentId ||
+      !window.confirm('Supprimer ce polygone du GeoJSON exporté ? Cette action ne peut pas être annulée ici.')
+    ) {
+      return;
+    }
+
+    this.store.supprimerBatiment(batimentId);
+    this.batimentChoisi.set(null);
+    this.messageEdition.set('Polygone supprimé. Pensez à télécharger le GeoJSON pour conserver le changement.');
+  }
+
+  protected telechargerGeoJson(): void {
+    try {
+      const json = this.store.genererGeoJsonBatiments();
+      const blob = new Blob([json], { type: 'application/geo+json;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'batiments-64.json';
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      this.store.marquerGeoJsonBatimentsTelecharge();
+      this.messageEdition.set(
+        'GeoJSON téléchargé. Remplacez public/data/batiments-64.json par ce fichier.',
+      );
+    } catch (error) {
+      this.messageEdition.set(
+        error instanceof Error ? error.message : 'Impossible de générer le GeoJSON.',
+      );
+    }
+  }
+
+  private onMarkerClick(maison: MaisonPassage): void {
+    if (!this.modeEditionLiaisons()) {
+      this.selectMaison.emit(maison);
+      return;
+    }
+
+    const batimentId = this.batimentChoisi();
+    if (batimentId) {
+      this.lierSelection(maison.id, batimentId);
+      return;
+    }
+
+    this.maisonChoisie.set(maison.id);
+    this.messageEdition.set(`${maison.numero} ${maison.rue} sélectionnée. Cliquez sur son polygone.`);
+  }
+
+  private onPolygonClick(batimentId: string, maison: MaisonPassage | null): void {
+    if (!this.modeEditionLiaisons()) {
+      if (maison) {
+        this.selectMaison.emit(maison);
+      }
+      return;
+    }
+
+    const maisonId = this.maisonChoisie();
+    if (maisonId) {
+      this.lierSelection(maisonId, batimentId);
+      return;
+    }
+
+    this.batimentChoisi.set(batimentId);
+    this.messageEdition.set(
+      maison
+        ? `Polygone de ${maison.numero} ${maison.rue} sélectionné. Choisissez une maison pour le relier.`
+        : 'Polygone sélectionné. Choisissez une maison pour le relier.',
+    );
+  }
+
+  private lierSelection(maisonId: string, batimentId: string): void {
+    try {
+      this.store.lierMaisonBatiment(maisonId, batimentId);
+      const maison = this.store.maisonsPassages().find((item) => item.id === maisonId);
+      this.messageEdition.set(
+        maison ? `${maison.numero} ${maison.rue} reliée au polygone.` : 'Liaison enregistrée.',
+      );
+      this.maisonChoisie.set(null);
+      this.batimentChoisi.set(null);
+    } catch (error) {
+      this.messageEdition.set(
+        error instanceof Error ? error.message : 'Impossible d’enregistrer cette liaison.',
+      );
     }
   }
 

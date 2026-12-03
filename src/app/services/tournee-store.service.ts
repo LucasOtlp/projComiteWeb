@@ -1,13 +1,14 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
 import type {
   CsvImportPreview,
+  BatimentGeoJson,
   Maison,
   MaisonPassage,
   Passage,
   StatutMaison,
   Tournee,
 } from '../models/comite.models';
-import { associerBatimentsAuxMaisons } from '../utils/batiment-matcher';
+import { associerBatimentsAuxMaisons, serializeBatimentsGeoJson } from '../utils/batiment-data';
 import { estDejaPasse } from '../utils/maison-presentation';
 import { CsvService, buildPassageKey } from './csv.service';
 import { IndexedDbService } from './indexed-db.service';
@@ -22,7 +23,9 @@ export class TourneeStoreService {
   private readonly _chargement = signal(true);
   private readonly _erreur = signal<string | null>(null);
   private readonly _maisons = signal<Maison[]>([]);
-  private readonly _batiments = signal<Awaited<ReturnType<VillageDataService['loadDataset']>>['batiments']>([]);
+  private readonly _batiments = signal<BatimentGeoJson[]>([]);
+  private readonly _batimentsGeoJsonSource = signal<unknown>(null);
+  private readonly _modificationsBatiments = signal(false);
   private readonly _bounds = signal<VillageBounds | null>(null);
   private readonly _tournees = signal<Tournee[]>([]);
   private readonly _passages = signal<Passage[]>([]);
@@ -31,6 +34,7 @@ export class TourneeStoreService {
   readonly chargement = this._chargement.asReadonly();
   readonly erreur = this._erreur.asReadonly();
   readonly maisons = this._maisons.asReadonly();
+  readonly modificationsBatiments = this._modificationsBatiments.asReadonly();
   readonly bounds = this._bounds.asReadonly();
   readonly tournees = this._tournees.asReadonly();
   readonly anneeActive = this._anneeActive.asReadonly();
@@ -121,6 +125,7 @@ export class TourneeStoreService {
 
       this._maisons.set(dataset.maisons);
       this._batiments.set(dataset.batiments);
+      this._batimentsGeoJsonSource.set(dataset.batimentsGeoJsonSource);
       this._bounds.set(dataset.bounds);
 
       let tournees = persisted.tournees;
@@ -206,10 +211,73 @@ export class TourneeStoreService {
       if (index === -1) {
         return [...liste, passage];
       }
+
       const next = [...liste];
       next[index] = passage;
       return next;
     });
+  }
+
+  lierMaisonBatiment(maisonId: string, batimentId: string): void {
+    if (!this._maisons().some((maison) => maison.id === maisonId)) {
+      throw new Error(`Adresse inconnue : ${maisonId}.`);
+    }
+    const batimentCible = this._batiments().find((batiment) => batiment.id === batimentId);
+    if (!batimentCible) {
+      throw new Error(`Bâtiment inconnu : ${batimentId}.`);
+    }
+    if (
+      batimentCible.maisonId === maisonId &&
+      !this._batiments().some((batiment) => batiment.id !== batimentId && batiment.maisonId === maisonId)
+    ) {
+      return;
+    }
+
+    this._batiments.update((batiments) =>
+      batiments.map((batiment) => ({
+        ...batiment,
+        maisonId:
+          batiment.id === batimentId
+            ? maisonId
+            : batiment.maisonId === maisonId
+              ? null
+              : batiment.maisonId,
+      })),
+    );
+    this._modificationsBatiments.set(true);
+  }
+
+  delierBatiment(batimentId: string): void {
+    const batiment = this._batiments().find((item) => item.id === batimentId);
+    if (!batiment) {
+      throw new Error(`Bâtiment inconnu : ${batimentId}.`);
+    }
+    if (!batiment.maisonId) {
+      return;
+    }
+
+    this._batiments.update((batiments) =>
+      batiments.map((item) => (item.id === batimentId ? { ...item, maisonId: null } : item)),
+    );
+    this._modificationsBatiments.set(true);
+  }
+
+  supprimerBatiment(batimentId: string): void {
+    if (!this._batiments().some((batiment) => batiment.id === batimentId)) {
+      throw new Error(`Bâtiment inconnu : ${batimentId}.`);
+    }
+    this._batiments.update((batiments) =>
+      batiments.filter((batiment) => batiment.id !== batimentId),
+    );
+    this._modificationsBatiments.set(true);
+  }
+
+  genererGeoJsonBatiments(): string {
+    return serializeBatimentsGeoJson(this._batimentsGeoJsonSource(), this._batiments());
+  }
+
+  marquerGeoJsonBatimentsTelecharge(): void {
+    this._modificationsBatiments.set(false);
   }
 
   genererExportCsv(): { filename: string; content: string; blob: Blob } {
