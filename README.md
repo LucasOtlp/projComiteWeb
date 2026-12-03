@@ -36,6 +36,17 @@ ng build
 
 This will compile your project and store the build artifacts in the `dist/` directory. By default, the production build optimizes your application for performance and speed.
 
+## GitHub Pages et installation sur mobile
+
+Le workflow GitHub Actions publie automatiquement l'application sur GitHub Pages à chaque push sur `main`. Dans les paramètres du dépôt, configurez **Pages** avec **GitHub Actions** comme source. L'application est ensuite disponible à l'adresse [https://lucasotlp.github.io/projComiteWeb/](https://lucasotlp.github.io/projComiteWeb/).
+
+Ouvrez cette adresse sur votre téléphone pour installer l'application :
+
+- **Android** : dans Chrome, ouvrez le menu puis choisissez **Installer l'application** ou **Ajouter à l'écran d'accueil**.
+- **iPhone/iPad** : dans Safari, touchez **Partager**, puis **Sur l'écran d'accueil**.
+
+L'installation ajoute l'application à l'écran d'accueil; elle ne nécessite pas de téléchargement depuis un magasin d'applications.
+
 ## Running unit tests
 
 To execute unit tests with the [Vitest](https://vitest.dev/) test runner, use the following command:
